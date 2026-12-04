@@ -2548,8 +2548,14 @@ impl Processor {
             .checked_sub(total_fee)
             .ok_or(StakePoolError::CalculationFailure)?;
 
-        let pool_tokens_referral_fee = stake_pool
-            .calc_pool_tokens_stake_referral_fee(total_fee)
+        let pool_tokens_stake_referral_fee = stake_pool
+            .calc_pool_tokens_stake_referral_fee(stake_deposit_fee)
+            .ok_or(StakePoolError::CalculationFailure)?;
+        let pool_tokens_sol_referral_fee = stake_pool
+            .calc_pool_tokens_sol_referral_fee(sol_deposit_fee)
+            .ok_or(StakePoolError::CalculationFailure)?;
+        let pool_tokens_referral_fee = pool_tokens_stake_referral_fee
+            .checked_add(pool_tokens_sol_referral_fee)
             .ok_or(StakePoolError::CalculationFailure)?;
 
         let pool_tokens_manager_deposit_fee = total_fee
