@@ -41,7 +41,7 @@ importers:
         version: 6.1.0(rollup@4.69.2)
       '@rollup/plugin-multi-entry':
         specifier: ^7.1.0
-        version: 7.1.0(rollup@4.69.2)
+        version: 7.2.0(rollup@4.69.2)
       '@rollup/plugin-node-resolve':
         specifier: ^16.0.3
         version: 16.0.3(rollup@4.69.2)
@@ -776,11 +776,11 @@ packages:
       rollup:
         optional: true
 
-  '@rollup/plugin-multi-entry@7.1.0':
-    resolution: {integrity: sha512-dLp8gf+Kb/JvGQOreC6pg2gCFWPNmKaZFUzBRN1KgiOjHMN7ZfVM11dJS0BjmcIpeA6KPbWq2tFB9OwTb2N5Cw==}
+  '@rollup/plugin-multi-entry@7.2.0':
+    resolution: {integrity: sha512-HPCSFytyUyTYLyTC0cRREIbyEYzxLPXI15dCOWmwcLyAhzDDQB+n8/3Wo0ZIQHfaT+cCBxjfqf21aoNQd04PFA==}
     engines: {node: '>=14.0.0'}
     peerDependencies:
-      rollup: ^1.20.0||^2.0.0||^3.0.0||^4.0.0
+      rollup: ^1.20.0||^2.0.0||^3.0.0||^4.0.0||^5.0.0
     peerDependenciesMeta:
       rollup:
         optional: true
@@ -816,11 +816,11 @@ packages:
       tslib:
         optional: true
 
-  '@rollup/plugin-virtual@3.0.2':
-    resolution: {integrity: sha512-10monEYsBp3scM4/ND4LNH5Rxvh3e/cVeL3jWTgZ2SrQ+BmUoQcopVQvnaMcOnykb1VkxUFuDAN+0FnpTFRy2A==}
+  '@rollup/plugin-virtual@3.1.0':
+    resolution: {integrity: sha512-nMRXoOgdB2eCjgcDONj8wks8E6/4fPqTeNCvF6E+eyB1uW/WM6EFTGHJlCEr4TYDucSgxMfl28ckYl+u4VmD6g==}
     engines: {node: '>=14.0.0'}
     peerDependencies:
-      rollup: ^1.20.0||^2.0.0||^3.0.0||^4.0.0
+      rollup: ^1.20.0||^2.0.0||^3.0.0||^4.0.0||^5.0.0
     peerDependenciesMeta:
       rollup:
         optional: true
@@ -2414,8 +2414,8 @@ packages:
   text-encoding-utf-8@1.0.2:
     resolution: {integrity: sha512-8bw4MY9WjdsD2aMtO0OzOCY3pXGYNx2d2FfHRVUKkiCPDWjKuOlhLVASS+pD7VkLTVjW268LYJHwsnPFlBpbAg==}
 
-  tinyglobby@0.2.15:
-    resolution: {integrity: sha512-j2Zq4NyQYG5XMST4cbs02Ak8iJUdxRM0XI5QyxXuZOzKOINmWurp3smXu3y5wDcJrptwpSjgXHzIQxR0omXljQ==}
+  tinyglobby@0.2.17:
+    resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
     engines: {node: '>=12.0.0'}
 
   tinypool@2.2.0:
@@ -3256,10 +3256,10 @@ snapshots:
     optionalDependencies:
       rollup: 4.69.2
 
-  '@rollup/plugin-multi-entry@7.1.0(rollup@4.69.2)':
+  '@rollup/plugin-multi-entry@7.2.0(rollup@4.69.2)':
     dependencies:
-      '@rollup/plugin-virtual': 3.0.2(rollup@4.69.2)
-      tinyglobby: 0.2.15
+      '@rollup/plugin-virtual': 3.1.0(rollup@4.69.2)
+      tinyglobby: 0.2.17
     optionalDependencies:
       rollup: 4.69.2
 
@@ -3290,7 +3290,7 @@ snapshots:
       rollup: 4.69.2
       tslib: 2.8.1
 
-  '@rollup/plugin-virtual@3.0.2(rollup@4.69.2)':
+  '@rollup/plugin-virtual@3.1.0(rollup@4.69.2)':
     optionalDependencies:
       rollup: 4.69.2
 
@@ -4049,10 +4049,6 @@ snapshots:
   fb-watchman@2.0.2:
     dependencies:
       bser: 2.1.1
-
-  fdir@6.5.0(picomatch@4.0.3):
-    optionalDependencies:
-      picomatch: 4.0.3
 
   fdir@6.5.0(picomatch@4.0.4):
     optionalDependencies:
@@ -5047,10 +5043,10 @@ snapshots:
 
   text-encoding-utf-8@1.0.2: {}
 
-  tinyglobby@0.2.15:
+  tinyglobby@0.2.17:
     dependencies:
-      fdir: 6.5.0(picomatch@4.0.3)
-      picomatch: 4.0.3
+      fdir: 6.5.0(picomatch@4.0.7)
+      picomatch: 4.0.7
 
   tinypool@2.2.0: {}
 
