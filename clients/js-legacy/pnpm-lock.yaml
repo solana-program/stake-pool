@@ -38,7 +38,7 @@ importers:
         version: 29.0.3(rollup@4.69.2)
       '@rollup/plugin-json':
         specifier: ^6.1.0
-        version: 6.1.0(rollup@4.69.2)
+        version: 6.2.0(rollup@4.69.2)
       '@rollup/plugin-multi-entry':
         specifier: ^7.1.0
         version: 7.1.0(rollup@4.69.2)
@@ -767,11 +767,11 @@ packages:
       rollup:
         optional: true
 
-  '@rollup/plugin-json@6.1.0':
-    resolution: {integrity: sha512-EGI2te5ENk1coGeADSIwZ7G2Q8CJS2sF120T7jLw4xFw9n7wIOXHo+kIYRAoVpJAN+kmqZSoO3Fp4JtoNF4ReA==}
+  '@rollup/plugin-json@6.2.0':
+    resolution: {integrity: sha512-ymyK4zCru6N7F2rbdjb6EbI0IcaF747OjYfT31zCsPMtBjMTTQ+HkYeepKIHWz+7QO+/pj8eWujfQoLMVIADVA==}
     engines: {node: '>=14.0.0'}
     peerDependencies:
-      rollup: ^1.20.0||^2.0.0||^3.0.0||^4.0.0
+      rollup: ^1.20.0||^2.0.0||^3.0.0||^4.0.0||^5.0.0
     peerDependenciesMeta:
       rollup:
         optional: true
@@ -848,6 +848,15 @@ packages:
     engines: {node: '>=14.0.0'}
     peerDependencies:
       rollup: ^1.20.0||^2.0.0||^3.0.0||^4.0.0
+    peerDependenciesMeta:
+      rollup:
+        optional: true
+
+  '@rollup/pluginutils@5.6.0':
+    resolution: {integrity: sha512-sHGIxCuydUbd2Rr3eg5TQqXSIA5Gi7esaC0T+v1Wr4n2jbJMXb9r133pRajV+5HM3dgr0bJIQQPO6ZxXabFTYQ==}
+    engines: {node: '>=14.0.0'}
+    peerDependencies:
+      rollup: ^1.20.0||^2.0.0||^3.0.0||^4.0.0||^5.0.0
     peerDependenciesMeta:
       rollup:
         optional: true
@@ -3250,9 +3259,9 @@ snapshots:
     optionalDependencies:
       rollup: 4.69.2
 
-  '@rollup/plugin-json@6.1.0(rollup@4.69.2)':
+  '@rollup/plugin-json@6.2.0(rollup@4.69.2)':
     dependencies:
-      '@rollup/pluginutils': 5.3.0(rollup@4.69.2)
+      '@rollup/pluginutils': 5.6.0(rollup@4.69.2)
     optionalDependencies:
       rollup: 4.69.2
 
@@ -3311,6 +3320,14 @@ snapshots:
       rollup: 4.69.2
 
   '@rollup/pluginutils@5.5.1(rollup@4.69.2)':
+    dependencies:
+      '@types/estree': 1.0.11
+      estree-walker: 2.0.2
+      picomatch: 4.0.7
+    optionalDependencies:
+      rollup: 4.69.2
+
+  '@rollup/pluginutils@5.6.0(rollup@4.69.2)':
     dependencies:
       '@types/estree': 1.0.11
       estree-walker: 2.0.2
@@ -4574,7 +4591,7 @@ snapshots:
       chalk: 4.1.2
       ci-info: 4.4.0
       graceful-fs: 4.2.11
-      picomatch: 4.0.4
+      picomatch: 4.0.7
 
   jest-util@30.5.1:
     dependencies:
