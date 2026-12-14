@@ -7902,7 +7902,7 @@ dependencies = [
  "solana-transaction-status-client-types",
  "solana-vote-interface",
  "solana-zk-sdk-pod",
- "spl-associated-token-account-interface",
+ "spl-associated-token-account-interface 2.0.0",
  "spl-memo-interface",
  "spl-token-2022-interface",
  "spl-token-group-interface",
@@ -8226,6 +8226,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "spl-associated-token-account-interface"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8209ea28aaf9b727e112cb59df151e3c79b8d9d79fa45994bfe21067d708190e"
+dependencies = [
+ "num-derive 0.5.1",
+ "num-traits",
+ "solana-instruction",
+ "solana-program-error",
+ "solana-pubkey 4.2.1",
+ "solana-sdk-ids",
+]
+
+[[package]]
 name = "spl-discriminator"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8371,7 +8385,7 @@ dependencies = [
  "solana-sdk",
  "solana-stake-interface",
  "solana-system-interface 3.2.0",
- "spl-associated-token-account-interface",
+ "spl-associated-token-account-interface 3.0.0",
  "spl-stake-pool",
  "spl-token",
  "spl-token-2022-interface",

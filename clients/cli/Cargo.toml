@@ -25,7 +25,7 @@ solana-remote-wallet = { version = "4.2.2", features = ["agave-unstable-api"] }
 solana-sdk = "4.0.0"
 solana-stake-interface = { version = "4", features = ["bincode"] }
 solana-system-interface = { version = "3", features = ["bincode"] }
-spl-associated-token-account-interface = "2.0.0"
+spl-associated-token-account-interface = "3.0.0"
 spl-stake-pool = { version = "=2.2.0", path = "../../program", features = [
   "no-entrypoint",
 ] }
