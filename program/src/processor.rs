@@ -2887,14 +2887,16 @@ impl Processor {
         // Since this instruction performs a stake split on an active stake, the
         // source stake needs to have at least twice the minimum delegation
         // amount, so that both accounts have at least the minimum delegation
-        // afterwards.
+        // afterwards. Withdrawals are in whole pool tokens, so the smallest one
+        // that covers the minimum delegation can be worth up to
+        // `lamports_per_pool_token - 1` more than that.
         let minimum_lamports_with_tolerance = required_lamports
             .saturating_add(stake_minimum_delegation)
-            .saturating_add(lamports_per_pool_token);
+            .saturating_add(lamports_per_pool_token.saturating_sub(1));
 
         let has_withdrawable_active_stake = validator_list
             .find::<ValidatorStakeInfo, _>(|x| {
-                ValidatorStakeInfo::active_lamports_greater_than(
+                ValidatorStakeInfo::active_lamports_greater_than_or_equal(
                     x,
                     &minimum_lamports_with_tolerance,
                 ) && ValidatorStakeInfo::is_active(x)
@@ -2902,7 +2904,7 @@ impl Processor {
             .is_some();
         let has_withdrawable_transient_stake = validator_list
             .find::<ValidatorStakeInfo, _>(|x| {
-                ValidatorStakeInfo::transient_lamports_greater_than(
+                ValidatorStakeInfo::transient_lamports_greater_than_or_equal(
                     x,
                     &minimum_lamports_with_tolerance,
                 ) && ValidatorStakeInfo::is_active(x)
