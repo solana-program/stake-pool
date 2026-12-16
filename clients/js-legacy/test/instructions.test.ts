@@ -17,6 +17,7 @@ import {
   AccountInfo,
   LAMPORTS_PER_SOL,
 } from '@solana/web3.js';
+import BN from 'bn.js';
 import { TOKEN_PROGRAM_ID, TokenAccountNotFoundError } from '@solana/spl-token';
 import { StakePoolLayout, ValidatorListLayout } from '../src/layouts';
 import {
@@ -533,6 +534,31 @@ describe('StakePoolProgram', () => {
       expect(res.totalRentFreeBalances).toEqual(10000);
     });
 
+    it('checks the validator balance after deducting the withdrawal fee', async () => {
+      const poolData = Buffer.alloc(1024);
+      StakePoolLayout.encode(
+        {
+          ...stakePoolMock,
+          totalLamports: stakePoolMock.poolTokenSupply.muln(2),
+          stakeWithdrawalFee: { numerator: new BN(1), denominator: new BN(100) },
+        },
+        poolData,
+      );
+      connection.getAccountInfo = jest.fn(async (key: PublicKey) => {
+        if (key.equals(stakePoolAddress)) return { ...stakePoolAccount, data: poolData };
+        if (key.equals(CONSTANTS.poolTokenAccount)) return mockTokenAccount(2 * LAMPORTS_PER_SOL);
+        if (key.equals(CONSTANTS.validatorStakeAccountAddress)) return mockValidatorsStakeAccount();
+        return null;
+      });
+      const vote = stakeAccountData.parsed.info.stake.delegation.voter;
+      const withdraw = (amount: number) =>
+        withdrawStake(connection, stakePoolAddress, tokenOwner, amount, false, vote);
+
+      // Just under 2 SOL is available. One token requires 1.98 SOL after fees.
+      await expect(withdraw(1)).resolves.toBeDefined();
+      await expect(withdraw(1.1)).rejects.toThrow('Not enough lamports');
+    });
+
     it('withdraw to a stake account provided', async () => {
       const stakeReceiver = new PublicKey(20);
       connection.getAccountInfo = jest.fn(async (pubKey: PublicKey) => {
@@ -560,7 +586,7 @@ describe('StakePoolProgram', () => {
         connection,
         stakePoolAddress,
         tokenOwner,
-        1,
+        0.1,
         undefined,
         undefined,
         stakeReceiver,
@@ -568,6 +594,9 @@ describe('StakePoolProgram', () => {
 
       expect((connection.getAccountInfo as jest.Mock).mock.calls.length).toBe(4);
       expect((connection.getParsedAccountInfo as jest.Mock).mock.calls.length).toBe(1);
+      await expect(
+        withdrawStake(connection, stakePoolAddress, tokenOwner, 1, false, undefined, stakeReceiver),
+      ).rejects.toThrow('Not enough lamports');
       expect(res.instructions).toHaveLength(4);
       expect(res.signers).toHaveLength(2);
       expect(res.stakeReceiver).toEqual(stakeReceiver);
@@ -607,7 +636,7 @@ describe('StakePoolProgram', () => {
         connection,
         stakePoolAddress,
         tokenOwner,
-        1,
+        0.1,
         undefined,
         new PublicKey(voter),
         stakeReceiver,
@@ -619,7 +648,7 @@ describe('StakePoolProgram', () => {
           connection,
           stakePoolAddress,
           tokenOwner,
-          1,
+          0.1,
           undefined,
           new PublicKey(21),
           stakeReceiver,

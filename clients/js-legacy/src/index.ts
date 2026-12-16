@@ -395,6 +395,25 @@ export async function withdrawStake(
     stakeReceiverAccount = await getStakeAccount(connection, stakeReceiver);
   }
 
+  const skipFee = poolTokenAccount.equals(stakePool.account.data.managerFeeAccount);
+  const checkValidatorBalance = (address: PublicKey, lamports: number) => {
+    const available = new BN(lamports - MINIMUM_ACTIVE_STAKE - stakeAccountRentExemption);
+    if (available.isNeg()) throw new Error('Invalid Stake Account');
+
+    // The program rounds the fee up before converting the remaining tokens to lamports.
+    const { numerator, denominator } = stakePool.account.data.stakeWithdrawalFee;
+    const fee =
+      skipFee || denominator.isZero()
+        ? new BN(0)
+        : poolAmount.mul(numerator).add(denominator).subn(1).div(denominator);
+    const requested = calcLamportsWithdrawAmount(stakePool.account.data, poolAmount.sub(fee));
+    if (requested.gt(available)) {
+      throw new Error(
+        `Not enough lamports available for withdrawal from ${address}, ${requested} asked, ${available} available.`,
+      );
+    }
+  };
+
   const withdrawAccounts: WithdrawAccount[] = [];
 
   if (useReserve) {
@@ -429,17 +448,7 @@ export async function withdrawStake(
         throw new Error(`Preferred withdraw valdator's stake account is invalid`);
       }
 
-      const availableForWithdrawal = calcLamportsWithdrawAmount(
-        stakePool.account.data,
-        new BN(stakeAccount.lamports - MINIMUM_ACTIVE_STAKE - stakeAccountRentExemption),
-      );
-
-      if (availableForWithdrawal.lt(poolAmount)) {
-        throw new Error(
-          `Not enough lamports available for withdrawal from ${stakeAccountAddress},
-            ${poolAmount} asked, ${availableForWithdrawal} available.`,
-        );
-      }
+      checkValidatorBalance(stakeAccountAddress, stakeAccount.lamports);
       withdrawAccounts.push({
         stakeAddress: stakeAccountAddress,
         voteAddress: voteAccount,
@@ -461,24 +470,7 @@ export async function withdrawStake(
       throw new Error('Invalid Stake Account');
     }
 
-    const availableLamports = new BN(
-      stakeAccount.lamports - MINIMUM_ACTIVE_STAKE - stakeAccountRentExemption,
-    );
-    if (availableLamports.lt(new BN(0))) {
-      throw new Error('Invalid Stake Account');
-    }
-    const availableForWithdrawal = calcLamportsWithdrawAmount(
-      stakePool.account.data,
-      availableLamports,
-    );
-
-    if (availableForWithdrawal.lt(poolAmount)) {
-      // noinspection ExceptionCaughtLocallyJS
-      throw new Error(
-        `Not enough lamports available for withdrawal from ${stakeAccountAddress},
-          ${poolAmount} asked, ${availableForWithdrawal} available.`,
-      );
-    }
+    checkValidatorBalance(stakeAccountAddress, stakeAccount.lamports);
     withdrawAccounts.push({
       stakeAddress: stakeAccountAddress,
       voteAddress: voteAccountAddress,
@@ -493,7 +485,7 @@ export async function withdrawStake(
         stakePoolAddress,
         poolAmount,
         validatorComparator,
-        poolTokenAccount.equals(stakePool.account.data.managerFeeAccount),
+        skipFee,
       )),
     );
   }
