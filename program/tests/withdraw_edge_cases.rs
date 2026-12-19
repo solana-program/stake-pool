@@ -13,7 +13,9 @@ use {
         transaction::TransactionError,
     },
     solana_stake_interface as stake,
-    spl_stake_pool::{error::StakePoolError, instruction, state, MINIMUM_RESERVE_LAMPORTS},
+    spl_stake_pool::{
+        error::StakePoolError, instruction, minimum_stake_lamports, state, MINIMUM_RESERVE_LAMPORTS,
+    },
     test_case::test_case,
 };
 
@@ -1536,8 +1538,10 @@ async fn success_remove_preferred_validator_resets_preference() {
     );
 }
 
+#[test_case(0, None; "success at twice the minimum")]
+#[test_case(1, Some(StakePoolError::StakeLamportsNotEqualToMinimum); "fail one lamport below")]
 #[tokio::test]
-async fn fail_withdrawal_minimum_in_preferred() {
+async fn withdrawal_minimum_in_preferred(missing_lamports: u64, expected: Option<StakePoolError>) {
     let stake_pool_accounts = StakePoolAccounts::new_without_fees();
 
     let (
@@ -1573,7 +1577,7 @@ async fn fail_withdrawal_minimum_in_preferred() {
         .await;
     assert!(error.is_none());
 
-    // Withdraw some from preferred, get it down to 2x + 1
+    // Withdraw some from preferred, get it down to 2x the minimum delegation
     let stake_minimum_delegation = stake_get_minimum_delegation(
         &mut context.banks_client,
         &context.payer,
@@ -1592,7 +1596,7 @@ async fn fail_withdrawal_minimum_in_preferred() {
             &deposit_info.pool_account.pubkey(),
             &validator_stake.stake_account,
             &new_authority,
-            tokens_to_burn - stake_minimum_delegation,
+            tokens_to_burn - stake_minimum_delegation + missing_lamports,
         )
         .await;
     assert!(error.is_none(), "{:?}", error);
@@ -1618,12 +1622,162 @@ async fn fail_withdrawal_minimum_in_preferred() {
             stake_minimum_delegation,
         )
         .await;
-    let transaction_error = error.unwrap().unwrap();
     assert_eq!(
-        transaction_error,
+        error.map(|e| e.unwrap()),
+        expected.map(|e| TransactionError::InstructionError(0, InstructionError::Custom(e as u32)))
+    );
+}
+
+// With pool tokens worth exactly 3 lamports, the smallest withdrawal that covers
+// the minimum delegation of 1 SOL is worth 2 lamports more than that
+#[test_case(0; "at the limit")]
+#[test_case(1; "one lamport below")]
+#[tokio::test]
+async fn withdrawal_minimum_with_valuable_pool_tokens(missing_lamports: u64) {
+    let lamports_per_pool_token = 3;
+    let stake_pool_accounts = StakePoolAccounts::new_without_fees();
+    let (
+        mut context,
+        validator_stake,
+        deposit_info,
+        user_transfer_authority,
+        user_stake_recipient,
+        _,
+    ) = setup_for_withdraw_with_accounts(&stake_pool_accounts, STAKE_ACCOUNT_RENT_EXEMPTION).await;
+
+    let stake_pool = stake_pool_accounts
+        .get_stake_pool(&mut context.banks_client)
+        .await;
+    assert_eq!(stake_pool.total_lamports, stake_pool.pool_token_supply);
+    transfer(
+        &mut context.banks_client,
+        &context.payer,
+        &context.last_blockhash,
+        &stake_pool_accounts.reserve_stake.pubkey(),
+        stake_pool.total_lamports * (lamports_per_pool_token - 1),
+    )
+    .await;
+
+    // warp forward to after reward payout
+    let first_normal_slot = context.genesis_config().epoch_schedule.first_normal_slot;
+    let mut slot = first_normal_slot + 1;
+    context.warp_to_slot(slot).unwrap();
+    let error = stake_pool_accounts
+        .update_all(
+            &mut context.banks_client,
+            &context.payer,
+            &context.last_blockhash,
+            false,
+        )
+        .await;
+    assert!(error.is_none(), "{:?}", error);
+
+    // decrease to the limit, where a withdrawal can still leave the minimum
+    let rent = context.banks_client.get_rent().await.unwrap();
+    let stake_rent = rent.minimum_balance(std::mem::size_of::<stake::state::StakeStateV2>());
+    let stake_minimum_delegation = stake_get_minimum_delegation(
+        &mut context.banks_client,
+        &context.payer,
+        &context.last_blockhash,
+    )
+    .await;
+    let minimum_stake_lamports = minimum_stake_lamports(stake_rent, stake_minimum_delegation);
+    let pool_tokens = stake_minimum_delegation.div_ceil(lamports_per_pool_token);
+    let withdraw_lamports = pool_tokens * lamports_per_pool_token;
+    assert_eq!(withdraw_lamports, stake_minimum_delegation + 2);
+    let validator_lamports = minimum_stake_lamports + withdraw_lamports - missing_lamports;
+    let validator_stake_account =
+        get_account(&mut context.banks_client, &validator_stake.stake_account).await;
+    let error = stake_pool_accounts
+        .decrease_validator_stake_either(
+            &mut context.banks_client,
+            &context.payer,
+            &context.last_blockhash,
+            &validator_stake.stake_account,
+            &validator_stake.transient_stake_account,
+            validator_stake_account.lamports - validator_lamports,
+            validator_stake.transient_stake_seed,
+            DecreaseInstruction::Reserve,
+        )
+        .await;
+    assert!(error.is_none(), "{:?}", error);
+
+    // warp forward to deactivation, and merge the rest into the reserve
+    slot += context.genesis_config().epoch_schedule.slots_per_epoch;
+    context.warp_to_slot(slot).unwrap();
+    let last_blockhash = context
+        .banks_client
+        .get_new_latest_blockhash(&context.last_blockhash)
+        .await
+        .unwrap();
+    let error = stake_pool_accounts
+        .update_all(
+            &mut context.banks_client,
+            &context.payer,
+            &last_blockhash,
+            false,
+        )
+        .await;
+    assert!(error.is_none(), "{:?}", error);
+    let stake_pool = stake_pool_accounts
+        .get_stake_pool(&mut context.banks_client)
+        .await;
+    assert_eq!(
+        stake_pool.total_lamports,
+        stake_pool.pool_token_supply * lamports_per_pool_token
+    );
+
+    // at the limit, only the validator can be used, and below it only the reserve
+    let (success_account, fail_account) = if missing_lamports == 0 {
+        (
+            validator_stake.stake_account,
+            stake_pool_accounts.reserve_stake.pubkey(),
+        )
+    } else {
+        (
+            stake_pool_accounts.reserve_stake.pubkey(),
+            validator_stake.stake_account,
+        )
+    };
+    let new_authority = Pubkey::new_unique();
+    let error = stake_pool_accounts
+        .withdraw_stake(
+            &mut context.banks_client,
+            &context.payer,
+            &last_blockhash,
+            &user_stake_recipient.pubkey(),
+            &user_transfer_authority,
+            &deposit_info.pool_account.pubkey(),
+            &fail_account,
+            &new_authority,
+            pool_tokens,
+        )
+        .await;
+    assert_eq!(
+        error.unwrap().unwrap(),
         TransactionError::InstructionError(
             0,
             InstructionError::Custom(StakePoolError::StakeLamportsNotEqualToMinimum as u32)
         )
     );
+    let error = stake_pool_accounts
+        .withdraw_stake(
+            &mut context.banks_client,
+            &context.payer,
+            &last_blockhash,
+            &user_stake_recipient.pubkey(),
+            &user_transfer_authority,
+            &deposit_info.pool_account.pubkey(),
+            &success_account,
+            &new_authority,
+            pool_tokens,
+        )
+        .await;
+    assert!(error.is_none(), "{:?}", error);
+
+    if missing_lamports == 0 {
+        let validator_stake_account =
+            get_account(&mut context.banks_client, &validator_stake.stake_account).await;
+        assert_eq!(validator_stake_account.lamports, minimum_stake_lamports);
+    }
 }
