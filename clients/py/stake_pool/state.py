@@ -10,9 +10,9 @@ from stake.state import Lockup, LOCKUP_LAYOUT
 PUBLIC_KEY_LAYOUT = Bytes(32)
 
 
-def decode_optional_publickey(container: Container) -> Optional[Pubkey]:
-    if container:
-        return Pubkey(container.popitem()[1])
+def decode_optional_publickey(data: Optional[bytes]) -> Optional[Pubkey]:
+    if data:
+        return Pubkey(data)
     else:
         return None
 
@@ -227,6 +227,7 @@ STAKE_POOL_LAYOUT = Struct(
     "last_epoch_total_lamports" / Int64ul,
 )
 
+# The `next_*_fee` options are 1 or 2, the number of epoch boundaries left until the fee applies
 DECODE_STAKE_POOL_LAYOUT = Struct(
     "account_type" / Int8ul,
     "manager" / PUBLIC_KEY_LAYOUT,
@@ -249,6 +250,7 @@ DECODE_STAKE_POOL_LAYOUT = Struct(
         {
             0: Pass,
             1: FEE_LAYOUT,
+            2: FEE_LAYOUT,
         }),
     "preferred_deposit_validator_option" / Int8ul,
     "preferred_deposit_validator" / Switch(
@@ -272,6 +274,7 @@ DECODE_STAKE_POOL_LAYOUT = Struct(
         {
             0: Pass,
             1: FEE_LAYOUT,
+            2: FEE_LAYOUT,
         }),
     "stake_referral_fee" / Int8ul,
     "sol_deposit_authority_option" / Int8ul,
@@ -297,6 +300,7 @@ DECODE_STAKE_POOL_LAYOUT = Struct(
         {
             0: Pass,
             1: FEE_LAYOUT,
+            2: FEE_LAYOUT,
         }),
     "last_epoch_pool_token_supply" / Int64ul,
     "last_epoch_total_lamports" / Int64ul,
