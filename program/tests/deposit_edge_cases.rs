@@ -274,13 +274,14 @@ async fn success_with_referral_fee() {
         try_from_slice_unchecked::<state::StakePool>(stake_pool.data.as_slice()).unwrap();
     let rent = context.banks_client.get_rent().await.unwrap();
     let stake_rent = rent.minimum_balance(std::mem::size_of::<stake::state::StakeStateV2>());
-    let fee_tokens = stake_pool
+    let sol_fee_tokens = stake_pool
         .calc_pool_tokens_sol_deposit_fee(stake_rent)
-        .unwrap()
-        + stake_pool
-            .calc_pool_tokens_stake_deposit_fee(stake_lamports - stake_rent)
-            .unwrap();
-    let referral_fee = stake_pool_accounts.calculate_referral_fee(fee_tokens);
+        .unwrap();
+    let stake_fee_tokens = stake_pool
+        .calc_pool_tokens_stake_deposit_fee(stake_lamports - stake_rent)
+        .unwrap();
+    let referral_fee = stake_pool_accounts.calculate_referral_fee(stake_fee_tokens)
+        + stake_pool_accounts.calculate_sol_referral_fee(sol_fee_tokens);
     assert!(referral_fee > 0);
     assert_eq!(referrer_balance_pre + referral_fee, referrer_balance_post);
 }

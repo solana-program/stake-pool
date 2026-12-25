@@ -391,19 +391,21 @@ async fn success_with_extra_stake_lamports() {
     let user_token_balance =
         get_token_balance(&mut context.banks_client, &pool_token_account).await;
 
-    let fee_tokens = post_stake_pool
+    let sol_fee_tokens = post_stake_pool
         .calc_pool_tokens_sol_deposit_fee(extra_lamports + stake_rent)
-        .unwrap()
-        + post_stake_pool
-            .calc_pool_tokens_stake_deposit_fee(stake_lamports - stake_rent)
-            .unwrap();
+        .unwrap();
+    let stake_fee_tokens = post_stake_pool
+        .calc_pool_tokens_stake_deposit_fee(stake_lamports - stake_rent)
+        .unwrap();
+    let fee_tokens = sol_fee_tokens + stake_fee_tokens;
     let tokens_issued_user = tokens_issued - fee_tokens;
     assert_eq!(user_token_balance, tokens_issued_user);
 
     let referrer_balance_post =
         get_token_balance(&mut context.banks_client, &referrer_token_account.pubkey()).await;
 
-    let referral_fee = stake_pool_accounts.calculate_referral_fee(fee_tokens);
+    let referral_fee = stake_pool_accounts.calculate_referral_fee(stake_fee_tokens)
+        + stake_pool_accounts.calculate_sol_referral_fee(sol_fee_tokens);
     let manager_fee = fee_tokens - referral_fee;
 
     assert_eq!(referrer_balance_post - referrer_balance_pre, referral_fee);
@@ -459,6 +461,160 @@ async fn success_with_extra_stake_lamports() {
     assert_eq!(
         post_reserve_lamports,
         pre_reserve_lamports + stake_rent + extra_lamports
+    );
+}
+
+#[tokio::test]
+async fn success_with_different_stake_and_sol_referral_fees() {
+    let (
+        mut context,
+        stake_pool_accounts,
+        validator_stake_account,
+        user,
+        deposit_stake,
+        pool_token_account,
+        stake_lamports,
+    ) = setup(spl_token_interface::id()).await;
+
+    let stake_referral_fee = 10u8;
+    let sol_referral_fee = 90u8;
+    let transaction = Transaction::new_signed_with_payer(
+        &[
+            instruction::set_fee(
+                &id(),
+                &stake_pool_accounts.stake_pool.pubkey(),
+                &stake_pool_accounts.manager.pubkey(),
+                state::FeeType::StakeReferral(stake_referral_fee),
+            ),
+            instruction::set_fee(
+                &id(),
+                &stake_pool_accounts.stake_pool.pubkey(),
+                &stake_pool_accounts.manager.pubkey(),
+                state::FeeType::SolReferral(sol_referral_fee),
+            ),
+        ],
+        Some(&context.payer.pubkey()),
+        &[&context.payer, &stake_pool_accounts.manager],
+        context.last_blockhash,
+    );
+    context
+        .banks_client
+        .process_transaction(transaction)
+        .await
+        .unwrap();
+
+    // Extra lamports on the deposited stake account make up the SOL portion
+    let extra_lamports = TEST_STAKE_AMOUNT * 3 + 1;
+    transfer(
+        &mut context.banks_client,
+        &context.payer,
+        &context.last_blockhash,
+        &deposit_stake,
+        extra_lamports,
+    )
+    .await;
+
+    let referrer = Keypair::new();
+    let referrer_token_account = Keypair::new();
+    create_token_account(
+        &mut context.banks_client,
+        &context.payer,
+        &context.last_blockhash,
+        &stake_pool_accounts.token_program_id,
+        &referrer_token_account,
+        &stake_pool_accounts.pool_mint.pubkey(),
+        &referrer,
+        &[],
+    )
+    .await
+    .unwrap();
+
+    let manager_pool_balance_pre = get_token_balance(
+        &mut context.banks_client,
+        &stake_pool_accounts.pool_fee_account.pubkey(),
+    )
+    .await;
+
+    let pre_stake_pool = get_account(
+        &mut context.banks_client,
+        &stake_pool_accounts.stake_pool.pubkey(),
+    )
+    .await;
+    let pre_stake_pool =
+        try_from_slice_unchecked::<state::StakePool>(pre_stake_pool.data.as_slice()).unwrap();
+
+    let rent = context.banks_client.get_rent().await.unwrap();
+    let stake_rent = rent.minimum_balance(std::mem::size_of::<stake::state::StakeStateV2>());
+
+    let error = stake_pool_accounts
+        .deposit_stake_with_referral(
+            &mut context.banks_client,
+            &context.payer,
+            &context.last_blockhash,
+            &deposit_stake,
+            &pool_token_account,
+            &validator_stake_account.stake_account,
+            &user,
+            &referrer_token_account.pubkey(),
+        )
+        .await;
+    assert!(error.is_none(), "{:?}", error);
+
+    let post_stake_pool = get_account(
+        &mut context.banks_client,
+        &stake_pool_accounts.stake_pool.pubkey(),
+    )
+    .await;
+    let post_stake_pool =
+        try_from_slice_unchecked::<state::StakePool>(post_stake_pool.data.as_slice()).unwrap();
+    assert_eq!(post_stake_pool.stake_referral_fee, stake_referral_fee);
+    assert_eq!(post_stake_pool.sol_referral_fee, sol_referral_fee);
+
+    let tokens_issued = post_stake_pool.pool_token_supply - pre_stake_pool.pool_token_supply;
+    assert_eq!(tokens_issued, stake_lamports + extra_lamports);
+
+    let stake_fee_tokens = post_stake_pool
+        .calc_pool_tokens_stake_deposit_fee(stake_lamports - stake_rent)
+        .unwrap();
+    let sol_fee_tokens = post_stake_pool
+        .calc_pool_tokens_sol_deposit_fee(extra_lamports + stake_rent)
+        .unwrap();
+    let fee_tokens = stake_fee_tokens + sol_fee_tokens;
+
+    // Each portion of the fee uses its own referral fee
+    let expected_referral_fee = post_stake_pool
+        .calc_pool_tokens_stake_referral_fee(stake_fee_tokens)
+        .unwrap()
+        + post_stake_pool
+            .calc_pool_tokens_sol_referral_fee(sol_fee_tokens)
+            .unwrap();
+    // Sanity check that the fees are different enough for the test to matter
+    assert_ne!(
+        expected_referral_fee,
+        post_stake_pool
+            .calc_pool_tokens_stake_referral_fee(fee_tokens)
+            .unwrap()
+    );
+    let expected_manager_fee = fee_tokens - expected_referral_fee;
+    let expected_user_tokens = tokens_issued - fee_tokens;
+
+    let user_token_balance =
+        get_token_balance(&mut context.banks_client, &pool_token_account).await;
+    let referrer_balance =
+        get_token_balance(&mut context.banks_client, &referrer_token_account.pubkey()).await;
+    let manager_fee = get_token_balance(
+        &mut context.banks_client,
+        &stake_pool_accounts.pool_fee_account.pubkey(),
+    )
+    .await
+        - manager_pool_balance_pre;
+
+    assert_eq!(user_token_balance, expected_user_tokens);
+    assert_eq!(referrer_balance, expected_referral_fee);
+    assert_eq!(manager_fee, expected_manager_fee);
+    assert_eq!(
+        user_token_balance + referrer_balance + manager_fee,
+        tokens_issued
     );
 }
 
