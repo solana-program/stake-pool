@@ -985,7 +985,9 @@ def withdraw_sol(params: WithdrawSolParams) -> Instruction:
     ]
 
     if params.sol_withdraw_authority:
-        AccountMeta(pubkey=params.sol_withdraw_authority, is_signer=True, is_writable=False)
+        accounts.append(
+            AccountMeta(pubkey=params.sol_withdraw_authority, is_signer=True, is_writable=False)
+        )
 
     return Instruction(
         accounts=accounts,
