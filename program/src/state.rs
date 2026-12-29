@@ -738,17 +738,17 @@ impl ValidatorStakeInfo {
     }
 
     /// Performs a comparison, used to check if this validator stake
-    /// info has more active lamports than some limit
-    pub fn active_lamports_greater_than(data: &[u8], lamports: &u64) -> bool {
+    /// info has at least as many active lamports as some limit
+    pub fn active_lamports_greater_than_or_equal(data: &[u8], lamports: &u64) -> bool {
         // without this unwrap, compute usage goes up significantly
-        u64::try_from_slice(&data[0..8]).unwrap() > *lamports
+        u64::try_from_slice(&data[0..8]).unwrap() >= *lamports
     }
 
     /// Performs a comparison, used to check if this validator stake
-    /// info has more transient lamports than some limit
-    pub fn transient_lamports_greater_than(data: &[u8], lamports: &u64) -> bool {
+    /// info has at least as many transient lamports as some limit
+    pub fn transient_lamports_greater_than_or_equal(data: &[u8], lamports: &u64) -> bool {
         // without this unwrap, compute usage goes up significantly
-        u64::try_from_slice(&data[8..16]).unwrap() > *lamports
+        u64::try_from_slice(&data[8..16]).unwrap() >= *lamports
     }
 
     /// Check that the validator stake info is totally removed
@@ -1389,6 +1389,30 @@ mod test {
             deposit_lamports in 1..total_lamports,
         ) -> (u64, u64, u64) {
             (total_lamports - deposit_lamports, pool_token_supply.saturating_sub(deposit_lamports).max(1), deposit_lamports)
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn smallest_withdrawal_covering_minimum_delegation(
+            total_lamports in 1..=u64::MAX / 2,
+            pool_token_supply in 1..=u64::MAX / 2,
+            minimum_delegation in 1..=LAMPORTS_PER_SOL,
+        ) {
+            let stake_pool = StakePool {
+                total_lamports,
+                pool_token_supply,
+                ..StakePool::default()
+            };
+            let pool_tokens = (minimum_delegation as u128 * pool_token_supply as u128)
+                .div_ceil(total_lamports as u128);
+            prop_assume!(pool_tokens <= pool_token_supply as u128);
+            let withdraw_lamports = stake_pool
+                .calc_lamports_withdraw_amount(pool_tokens as u64)
+                .unwrap();
+            let max_excess = stake_pool.get_lamports_per_pool_token().unwrap() - 1;
+            assert!(withdraw_lamports >= minimum_delegation);
+            assert!(withdraw_lamports - minimum_delegation <= max_excess);
         }
     }
 
