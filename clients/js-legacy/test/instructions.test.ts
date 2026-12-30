@@ -38,7 +38,7 @@ import {
 } from '../src';
 import { STAKE_POOL_PROGRAM_ID } from '../src/constants';
 
-import { decodeData, findStakeProgramAddress } from '../src/utils';
+import { calcLamportsWithdrawAmount, decodeData, findStakeProgramAddress } from '../src/utils';
 
 import {
   mockRpc,
@@ -532,6 +532,52 @@ describe('StakePoolProgram', () => {
       expect(res.signers).toHaveLength(2);
       expect(res.stakeReceiver).toEqual(undefined);
       expect(res.totalRentFreeBalances).toEqual(10000);
+    });
+
+    it.each([0, 1])('leaves the minimum balance with a %i%% fee', async (feePercent) => {
+      const poolData = Buffer.alloc(1024);
+      StakePoolLayout.encode(
+        {
+          ...stakePoolMock,
+          stakeWithdrawalFee: { numerator: new BN(feePercent), denominator: new BN(100) },
+        },
+        poolData,
+      );
+      const minimumBalance = LAMPORTS_PER_SOL + 10000;
+      const balances = [100 * LAMPORTS_PER_SOL, 50 * LAMPORTS_PER_SOL, minimumBalance];
+      const validators = balances.map((lamports, i) => ({
+        ...validatorListMock.validators[1],
+        voteAccountAddress: new PublicKey(100 + i),
+        activeStakeLamports: new BN(lamports),
+      }));
+      const listData = Buffer.alloc(1024);
+      ValidatorListLayout.encode({ ...validatorListMock, validators }, listData);
+      connection.getAccountInfo = jest.fn(async (key: PublicKey) => {
+        if (key.equals(stakePoolAddress)) return { ...stakePoolAccount, data: poolData };
+        if (key.equals(CONSTANTS.poolTokenAccount)) return mockTokenAccount(20 * LAMPORTS_PER_SOL);
+        if (key.equals(stakePoolMock.validatorList)) {
+          return { ...mockValidatorList(), data: listData };
+        }
+        return null;
+      });
+
+      // 12 pool tokens are worth more than the first validator holds
+      const { instructions } = await withdrawStake(connection, stakePoolAddress, tokenOwner, 12);
+
+      const withdrawals = instructions.filter((ix) => ix.programId.equals(STAKE_POOL_PROGRAM_ID));
+      expect(withdrawals).toHaveLength(2);
+      let totalPoolTokens = 0;
+      for (const [i, withdrawal] of withdrawals.entries()) {
+        const { poolTokens } = decodeData(
+          STAKE_POOL_INSTRUCTION_LAYOUTS.WithdrawStake,
+          withdrawal.data,
+        );
+        const fee = Math.ceil((poolTokens * feePercent) / 100);
+        const lamports = calcLamportsWithdrawAmount(stakePoolMock, new BN(poolTokens - fee));
+        expect(balances[i] - lamports.toNumber()).toBeGreaterThanOrEqual(minimumBalance);
+        totalPoolTokens += poolTokens;
+      }
+      expect(totalPoolTokens).toEqual(12 * LAMPORTS_PER_SOL);
     });
 
     it('checks the validator balance after deducting the withdrawal fee', async () => {

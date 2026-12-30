@@ -84,7 +84,8 @@ export async function prepareWithdrawAccounts(
       stakePoolAddress,
     );
 
-    if (!validator.activeStakeLamports.isZero()) {
+    const activeStakeLamports = validator.activeStakeLamports.sub(minBalance);
+    if (activeStakeLamports.gt(new BN(0))) {
       const isPreferred = stakePool?.preferredWithdrawValidatorVoteAddress?.equals(
         validator.voteAccountAddress,
       );
@@ -92,7 +93,7 @@ export async function prepareWithdrawAccounts(
         type: isPreferred ? 'preferred' : 'active',
         voteAddress: validator.voteAccountAddress,
         stakeAddress: stakeAccountAddress,
-        lamports: validator.activeStakeLamports,
+        lamports: activeStakeLamports,
       });
     }
 
