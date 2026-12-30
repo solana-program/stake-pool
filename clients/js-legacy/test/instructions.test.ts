@@ -559,6 +559,32 @@ describe('StakePoolProgram', () => {
       await expect(withdraw(1.1)).rejects.toThrow('Not enough lamports');
     });
 
+    it('throws when the withdrawal needs too many stake accounts', async () => {
+      const validators = Array.from({ length: 7 }, (_, i) => ({
+        ...validatorListMock.validators[1],
+        voteAccountAddress: new PublicKey(100 + i),
+        activeStakeLamports: new BN(11 * LAMPORTS_PER_SOL),
+      }));
+      const listData = Buffer.alloc(1024);
+      ValidatorListLayout.encode({ ...validatorListMock, validators }, listData);
+      connection.getAccountInfo = jest.fn(async (key: PublicKey) => {
+        if (key.equals(stakePoolAddress)) return stakePoolAccount;
+        if (key.equals(CONSTANTS.poolTokenAccount)) return mockTokenAccount(20 * LAMPORTS_PER_SOL);
+        if (key.equals(stakePoolMock.validatorList)) {
+          return { ...mockValidatorList(), data: listData };
+        }
+        return null;
+      });
+
+      const { instructions } = await withdrawStake(connection, stakePoolAddress, tokenOwner, 6);
+      const withdrawals = instructions.filter((ix) => ix.programId.equals(STAKE_POOL_PROGRAM_ID));
+      expect(withdrawals).toHaveLength(6);
+
+      await expect(withdrawStake(connection, stakePoolAddress, tokenOwner, 6.9)).rejects.toThrow(
+        /requires 7 stake accounts.*\n.*Maximum withdraw amount is 6\.\d+ pool tokens/,
+      );
+    });
+
     it('withdraw to a stake account provided', async () => {
       const stakeReceiver = new PublicKey(20);
       connection.getAccountInfo = jest.fn(async (pubKey: PublicKey) => {

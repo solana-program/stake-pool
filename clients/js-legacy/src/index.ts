@@ -490,6 +490,18 @@ export async function withdrawStake(
     );
   }
 
+  // Limit the number of accounts to keep the transaction small
+  const maxWithdrawAccounts = 6;
+  if (withdrawAccounts.length > maxWithdrawAccounts) {
+    const maxPoolAmount = withdrawAccounts
+      .slice(0, maxWithdrawAccounts)
+      .reduce((total, account) => total.add(account.poolAmount), new BN(0));
+    throw new Error(
+      `Withdrawing ${lamportsToSol(poolAmount)} pool tokens requires ${withdrawAccounts.length} stake accounts, at most ${maxWithdrawAccounts} are allowed.
+        Maximum withdraw amount is ${lamportsToSol(maxPoolAmount)} pool tokens.`,
+    );
+  }
+
   // Construct transaction to withdraw from withdrawAccounts account list
   const instructions: TransactionInstruction[] = [];
   const userTransferAuthority = Keypair.generate();
@@ -507,15 +519,8 @@ export async function withdrawStake(
 
   let totalRentFreeBalances = 0;
 
-  // Max 5 accounts to prevent an error: "Transaction too large"
-  const maxWithdrawAccounts = 5;
-  let i = 0;
-
   // Go through prepared accounts and withdraw/claim them
   for (const withdrawAccount of withdrawAccounts) {
-    if (i > maxWithdrawAccounts) {
-      break;
-    }
     // Convert pool tokens amount to lamports
     const solWithdrawAmount = calcLamportsWithdrawAmount(
       stakePool.account.data,
@@ -557,7 +562,6 @@ export async function withdrawStake(
         withdrawAuthority,
       }),
     );
-    i++;
   }
   if (stakeReceiver && stakeReceiverAccount && stakeReceiverAccount.type === 'delegated') {
     signers
