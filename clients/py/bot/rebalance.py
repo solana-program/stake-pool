@@ -107,7 +107,7 @@ def keypair_from_file(keyfile_name: str) -> Keypair:
         data = keyfile.read()
     int_list = json.loads(data)
     bytes_list = [value.to_bytes(1, 'little') for value in int_list]
-    return Keypair.from_seed(b''.join(bytes_list))
+    return Keypair.from_bytes(b''.join(bytes_list))
 
 
 if __name__ == "__main__":
@@ -124,7 +124,7 @@ if __name__ == "__main__":
                         help='RPC endpoint to use, e.g. https://api.mainnet-beta.solana.com')
 
     args = parser.parse_args()
-    stake_pool = Pubkey(args.stake_pool)
+    stake_pool = Pubkey.from_string(args.stake_pool)
     staker = keypair_from_file(args.staker)
     print(f'Rebalancing stake pool {stake_pool}')
     print(f'Staker public key: {staker.pubkey()}')
